@@ -7,24 +7,19 @@ keywords = ["pam", "linux", "authentication", "challenge-response", "tty"]
 license = "GPL-3.0-or-later"
 
 [dependencies]
-eframe = { version = "0.33.3", features = ["glow", "default_fonts"]}
-egui = { version = "0.33.3"}
-egui_kittest = {version = "0.33.3"}
-rfd = { version = "0.17.2" }
+eframe = { version = "0.38.0", features = ["glow", "default_fonts"]}
+egui = { version = "0.38.0"}
+rfd = { version = "0.18.0" }
 directories = { version = "6.0.0" }
-toml = { version = "1.1.4" , features = ["display", "serde", "parse"]}
+toml = { version = "1.2.3" , features = ["display", "serde", "parse"]}
 serde = { version = "1.0.229", features = ["derive"] }
 env_logger = "0.11.11"
 log = "0.4.33"
 image = { version = "0.25.10", features = ["ico"] }
 shared = { path = "../shared" }
 
+[dev-dependencies]
+egui_kittest = "0.38.0"
+
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1.31"
-
-[profile.release]
-strip = true
-lto = true
-codegen-units = 1
-opt-level = 3
-panic = "abort"

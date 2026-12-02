@@ -2,6 +2,7 @@ use std::ffi::CStr;
 use std::fmt;
 use once_cell::sync::Lazy;
 use regex::Regex;
+use crate::base85;
 
 static MARKER_RE: Lazy<Regex> = Lazy::new(|| {
     Regex::new(r"[^\[]*\[*([^]]+)]*").expect("Invalid regex")
@@ -55,7 +56,7 @@ impl TryFrom<&str> for Binary {
         let capture = caps.get(1).map(|m| m.as_str()).ok_or("Missing capture group")?;
         let mut tmp = Vec::new();
         for part in capture.split(":") {
-            tmp.push(base85::decode(part).map_err(|_| "Base85 decoding failed")?)
+            tmp.push(base85::decode(part)?)
         }
         Ok(Binary(tmp))
     }
@@ -171,6 +172,11 @@ mod tests {
     fn test_string_into_binary() {
         let tmp = "[[[xZKvQyFi{XI(Zc=V;%jX>A#bUy7AtNf@=uWX=f?0]]]";
         let _binary = tmp.to_string().into_binary().unwrap();
+    }
+
+    #[test]
+    fn test_garbage_with_overflowing_group_is_an_error_not_a_panic() {
+        assert_eq!(Binary::try_from("[[[~~~~~]]]"), Err("Base85 decoding failed"));
     }
 
 

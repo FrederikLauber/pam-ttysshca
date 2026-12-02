@@ -256,8 +256,9 @@ impl AppState {
 
     pub fn ui_answer_generator(&mut self, ui: &mut egui::Ui, clipboard: &mut dyn FnMut(String)) {
         ui.add_enabled(self.answer_engine.is_some(), |ui: &mut egui::Ui| {
-            ui.heading("Challenge:");
-            ui.add_sized([ui.available_width(), 0.0], TextEdit::singleline(&mut self.challenge));
+            let label = ui.heading("Challenge:");
+            ui.add_sized([ui.available_width(), 0.0], TextEdit::singleline(&mut self.challenge))
+                .labelled_by(label.id);
             ui.horizontal(|ui| {
                 let button = ui.button("Generate");
                 if button.clicked() {
@@ -359,17 +360,18 @@ impl AppState {
 }
 
 impl eframe::App for AppState {
-    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        egui::CentralPanel::default().show(ctx, |ui| {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        egui::CentralPanel::default().show(ui, |ui| {
             if self.password_modal_open {
                 ui.disable();
             }
             AppState::ui_private_key(self, ui, &mut || FileDialog::new().pick_file());
             AppState::ui_certificate(self, ui, &mut || FileDialog::new().pick_file());
+            let ctx = ui.ctx().clone();
             AppState::ui_answer_generator(self, ui, &mut |text| ctx.copy_text(text));
             AppState::ui_display(self, ui);
         });
-        self.ui_password_modal(ctx);
+        self.ui_password_modal(ui.ctx());
     }
 }
 
@@ -413,8 +415,8 @@ mod tests {
         let mut fake_clipboard = move |_: String| {
             *clipboard_called.borrow_mut() = true;        };
 
-        let mut harness = Harness::new(|ctx: &egui::Context| {
-            egui::CentralPanel::default().show(ctx, |ui| {
+        let mut harness = Harness::new_ui(|ui: &mut egui::Ui| {
+            egui::CentralPanel::default().show(ui, |ui| {
                 let mut app = app.borrow_mut();
                 app.ui_private_key(ui, &mut private_key_picker);
                 app.ui_certificate(ui, &mut certificate_picker);
@@ -472,5 +474,3 @@ mod tests {
         assert!(app.borrow().config.certificate_path.is_none());
     }
 }
-
-

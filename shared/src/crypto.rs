@@ -1,7 +1,7 @@
 use std::ffi::CStr;
 use std::fmt;
 pub use ssh_key::{Certificate, Fingerprint, HashAlg, PrivateKey, Signature};
-use ssh_key::{PublicKey, SshSig};
+use ssh_key::{certificate::CertType, PublicKey, SshSig};
 use ssh_key::encoding::{Decode, Encode};
 use crate::binary::{Binary, DisplayBinary, IntoBinary};
 
@@ -108,6 +108,17 @@ impl Answer {
     pub fn verify_intermediate(&self, ca_fingerprints: &[Fingerprint], expected_principal: &str) -> Result<(), &'static str> {
         // follow https://docs.rs/ssh-key/latest/ssh_key/certificate/struct.Certificate.html
         self.intermediate.validate(ca_fingerprints).map_err(|_| "Intermediate was not signed by CA")?;
+
+        // validate() only covers the CA signature and the validity period, the rest is up to us
+        if self.intermediate.cert_type() != CertType::User {
+            return Err("Intermediate is not a user certificate");
+        }
+
+        // We implement none of the critical options (force-command, source-address, ...) and a certificate
+        // demanding a restriction we cannot enforce has to be refused (PROTOCOL.certkeys), not silently widened.
+        if !self.intermediate.critical_options().is_empty() {
+            return Err("Intermediate has unsupported critical options");
+        }
 
         if !self.intermediate.valid_principals().iter().any(|p| p == expected_principal) {
             return Err("Not valid for user");
@@ -440,7 +451,7 @@ mod tests {
                     fn [<$signee _ $signed>]() {
                         let key_folder = PathBuf::from_str("../tests/keys_unlimited/").expect("Folder should be there");
                         let signed_private_path = key_folder.clone().join(stringify!($signed));
-                        let _signee_public_path = key_folder.clone().join(format!("{}.pub", stringify!($signee)));
+                        let signee_public_path = key_folder.clone().join(format!("{}.pub", stringify!($signee)));
                         let cert_path = key_folder.clone().join(format!("{}-{}.cert", stringify!($signee), stringify!($signed)));
 
                         println!("Signed private path: {}", fs::canonicalize(&signed_private_path).expect("Private Key should be there").display());
@@ -467,10 +478,15 @@ mod tests {
                         println!("Back and forth also worked");
                         match back{
                             Ok(t) => {
-                                //assert_eq!(t.signature.algorithm(), answer.signature.algorithm());
+                                assert_eq!(t.signature.algorithm(), answer.signature.algorithm());
                                 assert!(t.signature.as_bytes() == answer.signature.as_bytes());
                                 assert!(t.intermediate.algorithm() == answer.intermediate.algorithm());
                                 assert!(t.intermediate.signature() == answer.intermediate.signature());
+
+                                // equal bytes are not enough, the answer has to still verify after the trip
+                                t.verify_signature(&challenge).expect("The signature has to survive the wire");
+                                let ca = load_ca(&signee_public_path).expect("The CA public key should be there");
+                                t.verify_intermediate(slice::from_ref(&ca.fingerprint(Default::default())), "testuser").expect("The certificate has to survive the wire");
                             }
                             Err(e) => {
                                 println!("{} {}: {}", stringify!($signee), stringify!($signed), e);
