@@ -7,10 +7,16 @@ on:
     branches: [ main ]
   workflow_dispatch:
 
+# Cancel superseded runs of the same PR; every push to main keeps its own run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build Workspace
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-26.04-arm' || 'ubuntu-latest' }}
+    timeout-minutes: 15
     strategy:
       matrix:
         arch: [x86_64, arm64]
@@ -22,6 +28,14 @@ jobs:
 
       - name: Install dependencies
         run: sudo apt-get update && sudo apt-get install -y build-essential pkg-config libssl-dev python3-dev libpam0g-dev libffi-dev libc6-dev llvm clang lld
+
+      # Only main writes the cache; PRs restore it (and cannot poison it).
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: pamtest
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
 
       - name: Build PAM module and tester
         run: |
