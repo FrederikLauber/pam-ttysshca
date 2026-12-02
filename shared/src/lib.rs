@@ -1,3 +1,4 @@
+mod base85;
 mod binary;
 mod crypto;
 
