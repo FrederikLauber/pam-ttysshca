@@ -30,8 +30,55 @@ jobs:
       - name: Build workspace member
         run: |
           echo "Building on ${{ matrix.os }}"
-          cargo build --release -p pypam_ttysshca -p Authenticator -p Authenticator_cli --locked
+          cargo build --release -p Authenticator -p Authenticator_cli --locked
           cargo about generate about.hbs -o THIRD_PARTY_NOTICES_${{ matrix.os }}.html
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+
+      - name: Install maturin
+        run: python -m pip install "maturin>=1.9.4,<2"
+
+      # The release tag is the version, py/pyproject.toml only holds a placeholder
+      - name: Set Python package version from tag
+        if: github.ref_type == 'tag'
+        shell: bash
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          if [[ "$TAG" =~ ^v([0-9]+\.[0-9]+\.[0-9]+(-?(a|b|rc)[0-9]+)?)$ ]]; then
+            VERSION="${BASH_REMATCH[1]}"
+            sed -i "s/^version = \"[^\"]*\"/version = \"$VERSION\"/" py/pyproject.toml
+            grep -q "^version = \"$VERSION\"" py/pyproject.toml
+            echo "Python package version is $VERSION"
+          else
+            echo "::notice::Tag $TAG is not a version tag, the Python package keeps its placeholder version"
+          fi
+
+      # Also leaves the raw pypam_ttysshca .so and .dll in target/release
+      - name: Build Python wheel
+        run: maturin build --release --locked --compatibility pypi --manifest-path py/Cargo.toml
+
+      - name: Build Python sdist
+        if: matrix.os == 'ubuntu-latest'
+        run: maturin sdist --manifest-path py/Cargo.toml
+
+      - name: Smoke test wheel
+        shell: bash
+        run: |
+          python -m pip install target/wheels/*.whl
+          python - <<'EOF'
+          import pypam_ttysshca
+
+          try:
+              pypam_ttysshca.PyPrivateKeyAndCertificate("invalid", "invalid")
+          except RuntimeError as err:
+              print(f"extension loaded, invalid key rejected: {err}")
+          else:
+              raise SystemExit("expected a RuntimeError for invalid key material")
+          EOF
 
       - name: Unify lib name on Linux
         if: matrix.os == 'ubuntu-latest'
@@ -48,6 +95,26 @@ jobs:
             target/release/Authenticator.exe
             target/release/Authenticator_cli.exe
             target/release/pypam_ttysshca.dll
+            target/wheels/*
             THIRD_PARTY_NOTICES_*.html
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish-pypi:
+    name: Start PyPI Upload
+    needs: build
+    if: github.event_name == 'release' && startsWith(github.ref_name, 'v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write  # only to dispatch python-publish.yml
+
+    steps:
+      # PyPI trusted publishing is bound to python-publish.yml, and PyPI does not
+      # accept it being called as a reusable workflow, so it is started separately.
+      # It uploads the wheels and sdist attached to this release.
+      - name: Start Python publish workflow
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh workflow run python-publish.yml --repo "$GITHUB_REPOSITORY" --ref "$TAG"
