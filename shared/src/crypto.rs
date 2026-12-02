@@ -1,7 +1,7 @@
 use std::ffi::CStr;
 use std::fmt;
 pub use ssh_key::{Certificate, Fingerprint, HashAlg, PrivateKey, Signature};
-use ssh_key::{PublicKey, SshSig};
+use ssh_key::{certificate::CertType, PublicKey, SshSig};
 use ssh_key::encoding::{Decode, Encode};
 use crate::binary::{Binary, DisplayBinary, IntoBinary};
 
@@ -108,6 +108,17 @@ impl Answer {
     pub fn verify_intermediate(&self, ca_fingerprints: &[Fingerprint], expected_principal: &str) -> Result<(), &'static str> {
         // follow https://docs.rs/ssh-key/latest/ssh_key/certificate/struct.Certificate.html
         self.intermediate.validate(ca_fingerprints).map_err(|_| "Intermediate was not signed by CA")?;
+
+        // validate() only covers the CA signature and the validity period, the rest is up to us
+        if self.intermediate.cert_type() != CertType::User {
+            return Err("Intermediate is not a user certificate");
+        }
+
+        // We implement none of the critical options (force-command, source-address, ...) and a certificate
+        // demanding a restriction we cannot enforce has to be refused (PROTOCOL.certkeys), not silently widened.
+        if !self.intermediate.critical_options().is_empty() {
+            return Err("Intermediate has unsupported critical options");
+        }
 
         if !self.intermediate.valid_principals().iter().any(|p| p == expected_principal) {
             return Err("Not valid for user");
