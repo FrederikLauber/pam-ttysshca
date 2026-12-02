@@ -12,10 +12,3 @@ rand = {version = "0.10.4"}
 
 [dev-dependencies]
 paste = "1.0.15"
-
-[profile.release]
-strip = true
-lto = true
-codegen-units = 1
-opt-level = 3
-panic = "abort"

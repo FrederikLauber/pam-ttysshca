@@ -15,9 +15,3 @@ syslog = {version = "7.0.0"}
 
 [target.'cfg(windows)'.dependencies]
 
-[profile.release]
-strip = true
-lto = true
-codegen-units = 1
-opt-level = 3
-panic = "abort"
