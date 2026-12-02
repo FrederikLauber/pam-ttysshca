@@ -1,0 +1,33 @@
+[build-system]
+requires = ["maturin>=1.9.4,<2"]
+build-backend = "maturin"
+
+[project]
+name = "pypam-ttysshca"
+authors = [
+  {name = "Dr. Frederik Lauber", email = "17728264+FrederikLauber@users.noreply.github.com"},
+]
+maintainers = [
+  {name = "Dr. Frederik Lauber", email = "17728264+FrederikLauber@users.noreply.github.com"}
+]
+
+# Overwritten with the git tag by .github/workflows/release.yaml
+version = "1.0.0"
+description = "Answer pam-ttysshca login challenges with an OpenSSH private key and certificate"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "GPL-3.0-or-later"
+keywords = ["pam", "ssh", "certificate", "challenge-response", "authentication"]
+classifiers = [
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3 :: Only",
+    "Topic :: Security",
+    "Topic :: System :: Systems Administration :: Authentication/Directory",
+]
+
+[project.urls]
+Homepage = "https://github.com/FrederikLauber/pam-ttysshca"
+Issues = "https://github.com/FrederikLauber/pam-ttysshca/issues"
+
+[tool.maturin]
+strip = true

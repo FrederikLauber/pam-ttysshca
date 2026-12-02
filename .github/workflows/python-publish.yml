@@ -1,0 +1,61 @@
+# Uploads the wheels and sdist that release.yaml attached to a GitHub release to PyPI
+# via trusted publishing. The file name is registered as the trusted publisher on
+# PyPI, do not rename it. PyPI does not accept reusable workflows as publisher, so
+# release.yaml starts this workflow instead of calling it.
+name: Publish Python package
+
+on:
+  workflow_dispatch:  # started by release.yaml, or run manually on a tag to retry
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false  # never cancel a run that may be publishing
+
+jobs:
+  publish:
+    name: Publish to PyPI
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/p/pypam-ttysshca
+    permissions:
+      contents: read  # download the release assets
+      id-token: write  # trusted publishing (OIDC)
+
+    steps:
+      - name: Download release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --dir dist \
+            --pattern '*.whl' --pattern 'pypam_ttysshca-*.tar.gz'
+          ls -l dist
+
+      # Builds of tags that are not versions (e.g. "test") carry the placeholder version
+      - name: Check versions match tag
+        run: |
+          expected="${GITHUB_REF_NAME#v}"
+          expected="${expected/-/}"  # 1.0.0-rc1 is 1.0.0rc1 in file names
+          for file in dist/*; do
+            name="${file##*/}"
+            case "$name" in
+              *.whl) found="$(cut -d- -f2 <<< "$name")" ;;
+              *.tar.gz) found="${name#pypam_ttysshca-}"; found="${found%.tar.gz}" ;;
+              *) echo "::error::Unexpected file $name"; exit 1 ;;
+            esac
+            if [ "$found" != "$expected" ]; then
+              echo "::error::$name has version $found, expected $expected from tag $GITHUB_REF_NAME"
+              exit 1
+            fi
+          done
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: dist
+          skip-existing: true  # lets a re-run finish after a partial upload

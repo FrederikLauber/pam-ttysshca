@@ -1,39 +1,22 @@
 version: 2
 updates:
+  # Single entry for the whole workspace: Cargo.lock sits at the root and
+  # covers every member (including azure/handler).
   - package-ecosystem: "cargo"
-    directory: "/cli"
+    directory: "/"
     schedule:
       interval: "weekly"
-    open-pull-requests-limit: 10
-
-  - package-ecosystem: "cargo"
-    directory: "/gui"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 10
-
-  - package-ecosystem: "cargo"
-    directory: "/pam"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 10
-
-  - package-ecosystem: "cargo"
-    directory: "/pamtester"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 10
-
-  - package-ecosystem: "cargo"
-    directory: "/py"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 10
-
-  - package-ecosystem: "cargo"
-    directory: "/shared"
-    schedule:
-      interval: "weekly"
-    open-pull-requests-limit: 10
-
-
+    open-pull-requests-limit: 5
+    groups:
+      # egui crates release in lockstep and break on 0.x bumps; keep them apart.
+      egui:
+        patterns:
+          - "egui*"
+          - "eframe"
+      # One weekly PR for everything else; major bumps stay individual PRs.
+      cargo-minor-patch:
+        patterns:
+          - "*"
+        update-types:
+          - "minor"
+          - "patch"

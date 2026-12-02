@@ -9,10 +9,16 @@ on:
 permissions:
   contents: write
 
+# Cancel superseded runs of the same PR; every push to main keeps its own run.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build Workspace on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       matrix:
         os: [windows-latest, ubuntu-26.04, ubuntu-26.04-arm]
@@ -31,7 +37,9 @@ jobs:
           echo "RUSTFLAGS=-C linker=gcc" >> $GITHUB_ENV
 
       - name: Install cargo-llvm-cov
-        run: cargo install cargo-llvm-cov --force
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
 
       - name: Set up Python
         uses: actions/setup-python@v6
@@ -52,6 +60,14 @@ jobs:
         run: |
           export LD_LIBRARY_PATH=$(python3.14-config --prefix)/lib:$LD_LIBRARY_PATH
           export PYTHON_SYS_EXECUTABLE=$(which python3.14)
+
+      # Only main writes the cache; PRs restore it (and cannot poison it).
+      - name: Cache Rust build
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: coverage
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+          cache-on-failure: true
 
       - name: Coverage
         run: |

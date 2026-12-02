@@ -1,8 +1,18 @@
 use std::process::Command;
 
 fn main() {
+    // Any rerun-if directive disables cargo's default of rerunning on every
+    // package change, which is still wanted as python3 is looked up on PATH.
+    println!("cargo:rerun-if-changed=.");
+    println!("cargo:rerun-if-env-changed=PYO3_BUILD_EXTENSION_MODULE");
+
     if !cfg!(target_os = "linux") {
         // only add linker information on linux
+        return;
+    }
+
+    if std::env::var_os("PYO3_BUILD_EXTENSION_MODULE").is_some() {
+        // maturin builds wheels with this set; those must not link libpython
         return;
     }
 

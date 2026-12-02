@@ -63,7 +63,10 @@ If you only want to use this module for example for root, you can something like
 
 ## Python library
 
-To use the python library, build it via cargo build --release -p pypam_ttysshca.
+The python library is published on PyPI, install it via `pip install pypam-ttysshca`.
+Wheels for Linux x86_64 and Windows x64 are built by the release workflow and are also attached to every GitHub release.
+
+To build it yourself instead, run cargo build --release -p pypam_ttysshca.
 Copy the resulting libpypam_ttysshca.so to your site package folder as pypam_ttysshca.so i.e. /usr/lib/python3.13/site-packages/pypam_ttysshca.so
 
 Then import the module, construct the answer machine to finally create a response like so:
