@@ -68,7 +68,7 @@ fn contain_panics(f: impl FnOnce() -> PamResultCode) -> PamResultCode {
     })
 }
 
-fn parse_response(userinput: &CStr) -> Result<Answer, PamResultCode> {
+fn parse_response(userinput: &str) -> Result<Answer, PamResultCode> {
     Answer::try_from(userinput).map_err(|_| PamResultCode::PAM_AUTH_ERR)
 }
 
@@ -90,7 +90,11 @@ impl PamContext for PamHandle {
             .flatten()
             .ok_or(PamResultCode::PAM_AUTH_ERR)?;
 
-        parse_response(userinput)
+        if let Ok(tmp) = userinput.as_str() {
+            parse_response(tmp)
+        } else {
+            Err(PamResultCode::PAM_AUTH_ERR)
+        }
     }
 }
 
@@ -299,7 +303,7 @@ mod tests {
 
     impl PamContext for MockPamHandlerRaw{
         fn post_challenge_and_get_response(&self, _challenge:  &Challenge) -> Result<Answer, PamResultCode>{
-            parse_response(&CString::new(self.0).unwrap())
+            parse_response(&self.0)
         }
     }
 
@@ -316,7 +320,7 @@ mod tests {
 
             let engine = PrivateKeyAndCertificate::new(private, certificate).unwrap();
             let wire = engine.generate_answer(challenge).unwrap().to_string();
-            parse_response(&CString::new(wire).unwrap())
+            parse_response(&wire)
         }
     }
 

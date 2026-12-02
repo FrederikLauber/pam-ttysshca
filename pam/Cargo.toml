@@ -9,7 +9,7 @@ name = "pam_ttysshca"
 crate-type = ["cdylib"]
 
 [target.'cfg(unix)'.dependencies]
-pam-bindings = "0.1.2"
+pam-bindings = "0.4.0"
 shared = { path = "../shared" }
 syslog = {version = "7.0.0"}
 

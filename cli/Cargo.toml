@@ -8,7 +8,7 @@ license = "GPL-3.0-or-later"
 
 [dependencies]
 shared = { path = "../shared" }
-clap = { version = "4.6.6", features = ["derive"] }
+clap = { version = "4.6.10", features = ["derive"] }
 rpassword = "7.5.4"
 
 [target.'cfg(windows)'.build-dependencies]
