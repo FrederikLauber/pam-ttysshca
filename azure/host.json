@@ -7,7 +7,7 @@
   },
   "customHandler": {
     "description": {
-      "defaultExecutablePath": "azure_handler.exe"
+      "defaultExecutablePath": "azure_handler"
     },
     "enableForwardingHttpRequest": true
   },
