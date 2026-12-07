@@ -1,8 +1,13 @@
 {
   "version": "2.0",
+  "extensions": {
+    "http": {
+      "routePrefix": ""
+    }
+  },
   "customHandler": {
     "description": {
-      "defaultExecutablePath": "azure_handler.exe"
+      "defaultExecutablePath": "azure_handler"
     },
     "enableForwardingHttpRequest": true
   },
