@@ -80,9 +80,13 @@ Then import the module, construct the answer machine to finally create a respons
 
 ## Azure function
 
-To deploy an authentication function to Azure, you can use the provided `azure_function` directory. This function will handle the challenge-response authentication process.
-To customize the html page, you can modify the `index.html` file located in the `azure_function` directory. This allows you to tailor the user interface to your specific needs at compile time.
-To test these locally, build the handler with `cargo build --release -p azure_function`, copy the binary to the azure folder, and run the function with `func start` in the `azure_function` directory.
+The custom handler in `azure/` signs SSH authentication challenges. The HTTP trigger uses `authLevel: "anonymous"` intentionally: configure **App Service Authentication** (Easy Auth) on the Function App with Microsoft Entra ID as the identity provider, require authentication, and reject unauthenticated requests. Restrict access to intended users by requiring assignment to the Enterprise Application or by authorizing an app role. Do not expose a route to the handler that bypasses App Service Authentication.
+
+The handler also fails closed on POST requests unless Azure supplies `X-MS-CLIENT-PRINCIPAL`. It logs the authenticated principal name from `X-MS-CLIENT-PRINCIPAL-NAME` for audit purposes. This header check is defense in depth; the Azure platform must perform authentication and authorization.
+
+To run locally, build with `cargo build --release -p azure_handler`, place the resulting executable in `azure/` with the name configured by `azure/host.json`, then run `func start` from `azure/`. `azure/local.settings.json` enables the unauthenticated local bypass only when `AZURE_FUNCTIONS_ENVIRONMENT` is `Development`; never set that bypass in the deployed Function App.
+
+Customize the page in `azure/template/index.html`.
 ## ⚖️ License
 
 All parts of this project are licensed under the GPL3.0.

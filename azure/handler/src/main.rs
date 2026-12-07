@@ -1,13 +1,17 @@
+#[cfg(test)]
+use axum::body::{Body, to_bytes};
+#[cfg(test)]
+use axum::http::Request;
 use axum::{
+    Router,
     extract::{Form, State},
+    http::{HeaderMap, StatusCode},
     response::Html,
     routing::post,
-    Router,
 };
+use shared::{Answer, AnswerEngine, Certificate, Challenge, PrivateKey, PrivateKeyAndCertificate};
 #[cfg(test)]
-use axum::body::{to_bytes, Body};
-#[cfg(test)]
-use axum::http::{Request, StatusCode};
+use shared::{load_certificate, load_private_key};
 use std::env;
 #[cfg(test)]
 use std::fs;
@@ -17,16 +21,19 @@ use std::str::FromStr;
 use std::sync::Arc;
 #[cfg(test)]
 use std::sync::Mutex;
-#[cfg(test)]
-use tower::util::ServiceExt;
 use tokio::net::TcpListener;
 #[cfg(test)]
-use shared::{load_certificate, load_private_key};
-use shared::{Answer, AnswerEngine, Certificate, Challenge, PrivateKey, PrivateKeyAndCertificate};
+use tower::util::ServiceExt;
 
 #[derive(serde::Deserialize)]
 struct ValueForm {
     value: String,
+}
+
+#[derive(Clone)]
+struct AppState {
+    engine: Arc<PrivateKeyAndCertificate>,
+    allow_unauthenticated_local: bool,
 }
 
 const HTML_TEMPLATE: &str = include_str!("../../template/index.html");
@@ -37,7 +44,7 @@ async fn main() {
         .unwrap_or_else(|_| "8080".to_string());
 
     let engine = Arc::new(build_engine_from_env());
-    let app = build_app(engine);
+    let app = build_app(engine, allow_unauthenticated_local());
 
     let listener = TcpListener::bind(format!("0.0.0.0:{port}"))
         .await
@@ -49,7 +56,6 @@ async fn main() {
 }
 
 fn build_engine_from_env() -> PrivateKeyAndCertificate {
-
     let private_key_str = std::env::var("PRIVATE_KEY")
         .expect("PRIVATE_KEY not configured");
 
@@ -62,31 +68,50 @@ fn build_engine_from_env() -> PrivateKeyAndCertificate {
     PrivateKeyAndCertificate::new(private_key, certificate).expect("Could not create answer engine")
 }
 
-fn build_app(engine: Arc<PrivateKeyAndCertificate>) -> Router {
+fn build_app(engine: Arc<PrivateKeyAndCertificate>, allow_unauthenticated_local: bool) -> Router {
     Router::new()
         .route("/", post(value))
         .route("/", axum::routing::get(index))
-        .with_state(engine)
+        .with_state(AppState {
+            engine,
+            allow_unauthenticated_local,
+        })
+}
+
+fn allow_unauthenticated_local() -> bool {
+    env::var("AZURE_FUNCTIONS_ENVIRONMENT").is_ok_and(|environment| environment == "Development")
+        && env::var("ALLOW_UNAUTHENTICATED_LOCAL")
+            .is_ok_and(|allow| allow.eq_ignore_ascii_case("true"))
 }
 
 async fn index() -> Html<String> {
     render("")
 }
 
-async fn value(State(engine): State<Arc<PrivateKeyAndCertificate>>,
-               Form(form): Form<ValueForm>) -> Html<String> {
+async fn value(
+    headers: HeaderMap,
+    State(state): State<AppState>,
+    Form(form): Form<ValueForm>,
+) -> Result<Html<String>, StatusCode> {
+    if !state.allow_unauthenticated_local && !headers.contains_key("x-ms-client-principal") {
+        return Err(StatusCode::UNAUTHORIZED);
+    }
+
+    let principal_name = headers
+        .get("x-ms-client-principal-name")
+        .and_then(|name| name.to_str().ok())
+        .unwrap_or("unknown");
+    eprintln!("SSH challenge response requested by {principal_name}");
 
     let answer = match Challenge::try_from(&form.value) {
-        Ok(challenge) => {
-            engine.generate_answer(&challenge)
-        },
+        Ok(challenge) => state.engine.generate_answer(&challenge),
         Err(e) => {
             let output = format!("No challenge found in input: {e}");
-            return render(&output);
+            return Ok(render(&output));
         }
     };
 
-    render_answer(answer)
+    Ok(render_answer(answer))
 }
 
 fn render_answer(answer: Result<Answer, String>) -> Html<String> {
@@ -167,7 +192,7 @@ mod tests {
 
     #[tokio::test]
     async fn get_api_returns_html() {
-        let app = build_app(build_test_engine());
+        let app = build_app(build_test_engine(), false);
         let response = app
             .oneshot(
                 Request::builder()
@@ -187,7 +212,7 @@ mod tests {
 
     #[tokio::test]
     async fn post_api_with_valid_challenge_returns_answer() {
-        let app = build_app(build_test_engine());
+        let app = build_app(build_test_engine(), false);
         let challenge = Challenge::new().to_string();
         let form = to_string([("value", challenge)]).unwrap();
 
@@ -197,6 +222,8 @@ mod tests {
                     .method("POST")
                     .uri("/")
                     .header("content-type", "application/x-www-form-urlencoded")
+                    .header("x-ms-client-principal", "authenticated-principal")
+                    .header("x-ms-client-principal-name", "test-user")
                     .body(Body::from(form))
                     .unwrap(),
             )
@@ -212,8 +239,52 @@ mod tests {
 
     #[tokio::test]
     async fn post_api_with_invalid_challenge_returns_error_message() {
-        let app = build_app(build_test_engine());
+        let app = build_app(build_test_engine(), false);
         let form = to_string([("value", "this-is-not-a-challenge")]).unwrap();
+
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .header("x-ms-client-principal", "authenticated-principal")
+                    .body(Body::from(form))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        let html = String::from_utf8(body.to_vec()).unwrap();
+        assert!(html.contains("No challenge found in input:"));
+    }
+
+    #[tokio::test]
+    async fn post_api_without_authenticated_principal_is_rejected() {
+        let app = build_app(build_test_engine(), false);
+        let form = to_string([("value", Challenge::new().to_string())]).unwrap();
+
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/")
+                    .header("content-type", "application/x-www-form-urlencoded")
+                    .body(Body::from(form))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    }
+
+    #[tokio::test]
+    async fn local_auth_bypass_does_not_require_principal_header() {
+        let app = build_app(build_test_engine(), true);
+        let form = to_string([("value", Challenge::new().to_string())]).unwrap();
 
         let response = app
             .oneshot(
@@ -228,9 +299,6 @@ mod tests {
             .unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
-        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        let html = String::from_utf8(body.to_vec()).unwrap();
-        assert!(html.contains("No challenge found in input:"));
     }
 
     #[test]
@@ -250,4 +318,3 @@ mod tests {
         assert!(answer.is_ok());
     }
 }
-
