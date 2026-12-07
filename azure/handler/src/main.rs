@@ -64,8 +64,8 @@ fn build_engine_from_env() -> PrivateKeyAndCertificate {
 
 fn build_app(engine: Arc<PrivateKeyAndCertificate>) -> Router {
     Router::new()
-        .route("/api/", post(value))
-        .route("/api/", axum::routing::get(index))
+        .route("/", post(value))
+        .route("/", axum::routing::get(index))
         .with_state(engine)
 }
 
@@ -172,7 +172,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("GET")
-                    .uri("/api/")
+                    .uri("/")
                     .body(Body::empty())
                     .unwrap(),
             )
@@ -182,7 +182,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
         let html = String::from_utf8(body.to_vec()).unwrap();
-        assert!(html.contains("<form method=\"post\" action=\"/api/\">"));
+        assert!(html.contains("<form method=\"post\" action=\"/\">"));
     }
 
     #[tokio::test]
@@ -195,7 +195,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("POST")
-                    .uri("/api/")
+                    .uri("/")
                     .header("content-type", "application/x-www-form-urlencoded")
                     .body(Body::from(form))
                     .unwrap(),
@@ -219,7 +219,7 @@ mod tests {
             .oneshot(
                 Request::builder()
                     .method("POST")
-                    .uri("/api/")
+                    .uri("/")
                     .header("content-type", "application/x-www-form-urlencoded")
                     .body(Body::from(form))
                     .unwrap(),
